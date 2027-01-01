@@ -370,6 +370,23 @@ ONLINE_GUIDES = {
             ("Retour au menu",
              "Après avoir quitté un serveur, vous pouvez en choisir un autre dans BOIII."),
         )),
+        OnlinePage("Serveur dédié Ezz", "Hébergement sur Batocera", (
+            ("Installation facultative",
+             "Dans Créer un salon, ouvrez Serveur dédié Ezz. Installez le serveur Steam gratuit avec A. Prévoyez 6 Go libres. Aucun compte requis."),
+            ("Règles et rotation",
+             "Réglez le mode, les places et les cartes avec gauche et droite. Les bots sont réservés au Multijoueur. Zombies utilise les cartes du jeu."),
+            ("Inviter des joueurs",
+             "Choisissez un mot de passe. Annonce Ezz affiche votre IP publique. Activez la redirection UPnP temporaire ou redirigez le port UDP sur la box."),
+            ("Démarrer",
+             "START démarre le serveur. Rejoignez-le automatiquement ou laissez le panneau ouvert pour héberger sans jouer."),
+        ), (
+            ("Confidentialité",
+             "Sans annonce, une connexion directe reste possible. Le mot de passe est à ressaisir à la prochaine session."),
+            ("Arrêter",
+             "Quitter le jeu ramène au panneau. Arrêter le serveur déconnecte tout le groupe. Fermer le lanceur arrête aussi le serveur."),
+            ("Accès Internet",
+             "Une adresse publique et un port UDP accessible sont nécessaires. PartyDeck ne modifie pas votre box."),
+        )),
     ),
     'fh2': (
         OnlinePage("Rejoindre un salon", "Trouver ses amis", (

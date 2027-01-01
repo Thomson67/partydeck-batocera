@@ -1,0 +1,256 @@
+"""Dedicated BOIII runtime checks. Only loopback traffic, no real game or Steam install."""
+from dataclasses import replace
+import hashlib
+import io
+import json
+from pathlib import Path
+import socket
+import sys
+import tempfile
+import threading
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'scripts'))
+import partydeck_bo3_dedicated as ds
+import partydeck_bo3_online as ezz
+
+
+class Dedicated(unittest.TestCase):
+    def test_native_worker(self):
+        # A stock Batocera image may lack the util-linux unshare executable.
+        cfg = ds.Settings(key='Test-67', public=True)
+        process = Mock(stdin=io.BytesIO(), stdout=io.BytesIO(b''))
+        with patch.object(ds.subprocess, 'Popen', return_value=process) as launch:
+            worker = ds.Service(Path('BO3.wine'), cfg)
+            self.assertEqual(launch.call_args.args[0][0], sys.executable)
+            self.assertNotIn(cfg.key, repr(launch.call_args))
+            self.assertEqual(json.loads(process.stdin.getvalue())['key'], cfg.key)
+            worker.close()
+            self.assertTrue(process.stdin.closed)
+        # Never continue with public mounts when Linux declines isolation.
+        with patch('ctypes.CDLL') as system, patch('os.fork') as fork:
+            system.return_value.unshare.return_value = -1
+            with self.assertRaises(OSError):
+                ds.isolate()
+            system.return_value.mount.assert_not_called()
+            fork.assert_not_called()
+
+    def test_ezz_data(self):
+        with tempfile.TemporaryDirectory() as work:
+            prefix = Path(work)
+            for user in ('steamuser','root'):
+                data = ds.data_target(prefix, 'C:\\users\\'+user+'\\AppData\\Local')
+                self.assertEqual(data, prefix/'drive_c/users'/user/'AppData/Local/boiii/data')
+            for invalid in (r'Z:\users\root\AppData\Local', r'C:\users\..\AppData\Local', '%LOCALAPPDATA%'):
+                with self.assertRaises(ValueError):
+                    ds.data_target(prefix, invalid)
+
+    def test_validation(self):
+        for change in (dict(title='x\nquit'),dict(title='a"'),dict(title='   '),dict(key='abc'),
+                       dict(key='abc;quit'),dict(key='a"bc'),dict(key='xx\nxx'),dict(rule='tdm;quit'),
+                       dict(maps=['../mp_x']),dict(maps=()),dict(maps=ds.MP[:9]),dict(maps=[ds.MP[1]]*2),
+                       dict(maps=['zm_zod']),dict(mode='cp'),dict(port=1),dict(public=1),dict(players=True),
+                       dict(players=19),dict(bots=12),dict(minutes=9999),dict(score=-1),
+                       dict(upnp=True),dict(upnp=1,public=True),
+                       dict(mode='zm',rule='zclassic',maps=['zm_tomb'],players=4,bots=1)):
+            with self.subTest(field=next(iter(change))), self.assertRaises(ValueError):
+                ds.Settings(**change).config()
+
+    def test_maps(self):
+        for rule in ds.RULES:
+            for n in range(18):
+                cfg = ds.Settings(maps=ds.MP[:8], rule=rule, players=18, bots=n)
+                data = cfg.config()
+                self.assertIn('set sv_lanOnly "1"', data)
+                self.assertIn('gametype '+rule+' map mp_biodome map mp_sector', data)
+                total = n+1 if n else 0
+                self.assertIn('set bot_maxFree "%d"' % (total if rule == 'dm' else 0), data)
+                self.assertIn('set bot_maxAxis "%d"' % (0 if rule == 'dm' else (total+1)//2), data)
+                self.assertIn('set bot_maxAllies "%d"' % (0 if rule == 'dm' else total//2), data)
+        for m in ds.ZM:
+            cfg = ds.Settings(mode='zm', rule='zclassic', players=4, maps=(m,), key='Ty_8', public=True)
+            data = cfg.config()
+            self.assertIn('set sv_lanOnly "0"', data)
+            self.assertIn('set g_password "Ty_8"', data)
+            self.assertIn('gametype zclassic map '+m, data)
+            self.assertNotIn('Ty_8', repr(cfg))
+            self.assertNotIn('bot_', data)
+            self.assertNotIn('rcon', data)
+
+    def test_ready(self):
+        cfg = ds.Settings(key='Ty_8')
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.bind(('127.0.0.1',0))
+            sock.settimeout(2)
+            def server():
+                payload, addr = sock.recvfrom(1024)
+                nonce = payload.split(b' ')[1]
+                sock.sendto(ezz.PREFIX+b'infoResponse\n\\challenge\\'+nonce+
+                            rb'\gamename\T7\dedicated\1\protocol\8\mapname\mp_biodome\playmode\1'
+                            rb'\gametype\tdm\hostname\PartyDeck BO3\clients\5\bots\3\sv_maxclients\12\isPrivate\1', addr)
+            t = threading.Thread(target=server)
+            t.start()
+            info = ds.probe(sock.getsockname()[1])
+            t.join()
+        self.assertTrue(ds.ready(cfg, info))
+        self.assertEqual((info.players, info.bots), (2,3))
+        for change in (dict(locked=False),dict(map_name='core_frontend'),dict(mode='zm'),dict(room_name='Elsewhere')):
+            self.assertFalse(ds.ready(cfg, replace(info, **change)))
+
+    def test_view(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            server, client, data = root/'UnrankedServer',root/'client',root/'data'
+            for path in (server/'zone', client/'zone', data/'lobby_scripts'):
+                path.mkdir(parents=True)
+            (server/ds.BINARY).write_bytes(b'steam')
+            (client/'extra.dll').write_bytes(b'client')
+            (client/'zone/zm_zod.ff').write_bytes(b'game')
+            (client/'zone/partydeck.cfg').write_text('original')
+            (server/'zone/mp_sector.ff').write_bytes(b'steam')
+            (client/'zone/mp_sector.ff').write_bytes(b'game')
+            cfg = ds.Settings(mode='zm', rule='zclassic', players=4, maps=('zm_zod',))
+            with patch.object(ds,'STEAM_FILES',{ds.BINARY:hashlib.sha256(b'steam').hexdigest()}):
+                view = ds.game_view(root,server,client,data,cfg,b'ezz')
+            self.assertEqual((view/'zone/zm_zod.ff').read_bytes(), b'game')
+            self.assertEqual((view/'zone/mp_sector.ff').read_bytes(), b'steam')
+            self.assertEqual((client/'zone/partydeck.cfg').read_text(), 'original')
+            self.assertFalse((view/'extra.dll').exists())
+            self.assertEqual((view/'zone/partydeck.cfg').read_text(), cfg.config())
+
+    def test_owner(self):
+        cfg = ds.Settings(key='Ty_8')
+        template = ROOT/'plugins/BO3/partydeck_online.lua'
+        with self.assertRaises(ValueError):
+            ezz.selection('connect','127.0.0.1:27018')
+        with self.assertRaises(ValueError):
+            ezz.selection('owner','127.0.0.1:27018')
+        with ds.owner_ticket(cfg) as token:
+            self.assertNotIn(cfg.key, token)
+            ticket = ds.owner_file(token)
+            self.assertEqual(ticket.stat().st_mode & 0o777, 0o600)
+            with patch.object(ezz, 'GUEST_FILE', ticket):
+                script = ezz.ui_script(template, ('owner',token))
+                self.assertIn(b'127.0.0.1:27018',script)
+                self.assertNotIn(cfg.key.encode(), script)
+                with self.assertRaises(ValueError):
+                    ezz.ui_script(template, ('owner','27019-'+token[6:]))
+        self.assertFalse(ticket.exists())
+
+    def test_port_lease(self):
+        with patch.object(ds, 'Gateway') as gateway, patch.object(ds.time, 'monotonic', return_value=0) as clock:
+            router = gateway.return_value
+            lease = ds.PortLease(27018)
+            owned = (True, lease.label, True, 300)
+            router.read.side_effect = [None, owned, owned, owned, owned, None]
+            router.add.return_value = 0
+            self.assertEqual(lease.update(), 'active')
+            gateway.assert_called_once_with(27018)
+            clock.return_value = 149
+            self.assertEqual(lease.update(), 'active')
+            router.add.assert_called_once_with(lease.label)
+            clock.return_value = 151
+            self.assertEqual(lease.update(), 'active')
+            self.assertEqual(router.add.call_count, 2)
+            lease.close()
+            lease.close()
+            router.remove.assert_called_once()
+
+    def test_leave_existing_rules_alone(self):
+        for same in (True, False):
+            with patch.object(ds,'Gateway') as gateway:
+                router = gateway.return_value
+                router.read.return_value = (same, b'Manual', True, 0)
+                lease = ds.PortLease(27018)
+                self.assertEqual(lease.update(), 'existing' if same else 'busy')
+                lease.close()
+                router.add.assert_not_called()
+                router.remove.assert_not_called()
+        with patch.object(ds,'Gateway') as gateway:
+            router = gateway.return_value
+            lease = ds.PortLease(27018)
+            router.add.return_value = 0
+            router.read.side_effect = [None, (True, lease.label, True, 300)] + [(True,b'Other',True,0)]*2
+            self.assertEqual(lease.update(), 'active')
+            lease.close()
+            router.remove.assert_not_called()
+        with patch.object(ds,'Gateway',side_effect=OSError):
+            self.assertEqual(ds.PortLease(27018).update(), 'unavailable')
+
+    def test_refuse_permanent_lease(self):
+        with patch.object(ds,'Gateway') as gateway:
+            router = gateway.return_value
+            lease = ds.PortLease(27018)
+            router.add.return_value = 0
+            permanent = (True, lease.label, True, 0)
+            router.read.side_effect = [None, permanent, permanent, None]
+            self.assertEqual(lease.update(), 'unavailable')
+            router.remove.assert_called_once()
+
+    def test_upnp_opt_in(self):
+        from partydeck_bo3_host import Panel
+        with tempfile.TemporaryDirectory() as work:
+            game = SimpleNamespace(rooms=SimpleNamespace(path=Path(work)/'rooms.json'))
+            panel = Panel(game)
+            self.assertNotIn('upnp', dict((k,v) for k,_,v in panel.rows()))
+            panel.cycle('public', 1)
+            self.assertFalse(panel.cfg.upnp)
+            panel.cycle('upnp', 1)
+            self.assertTrue(panel.cfg.upnp)
+            panel.cfg.key = 'Dial-99'
+            panel.remember()
+            self.assertFalse({'public','key','upnp'} & json.loads(panel.path.read_text()).keys())
+            self.assertFalse(Panel(game).cfg.upnp)
+            panel.cycle('public', -1)
+            self.assertFalse(panel.cfg.upnp)
+
+    def test_roundtrip(self):
+        import partydeck_online as hub
+        from partydeck_bo3_host import Panel
+        with tempfile.TemporaryDirectory() as work:
+            base = Path(work)
+            rom = base/'Black Ops III.wsquashfs'
+            rom.touch()
+            game = hub.Source('BO3', rom, SimpleNamespace(path=base/'settings.json'), ds.bo3.ADAPTER)
+            screen = Mock()
+            screen.run.return_value = True
+            screen.join_owner.side_effect = lambda selected: setattr(screen, 'invitation', hub.Invitation(selected,'owner'))
+            screen.dedicated = panel = Panel(game)
+            panel.cfg.key = 'Test-67'
+            panel.installed = True
+            with patch.object(ds,'Service') as service:
+                panel.action(screen,'launch')
+                service.assert_called_once_with(rom,panel.cfg,setup=False)
+            live = service.return_value
+            live.state = {'stage':'boot'}
+            live.poll.return_value = True
+            panel.poll(screen)
+            screen.join_owner.assert_not_called()
+            live.state = {'stage':'ready'}
+            panel.poll(screen)
+            panel.poll(screen)
+            screen.join_owner.assert_called_once_with(game)
+            returned = Mock()
+            returned.selected_source.return_value = game
+            returned.filter = 1
+            returned.run.return_value = False
+            def start(args, env):
+                self.assertNotIn(panel.cfg.key, repr(args)+repr(env))
+                token = env[ezz.REQUEST].split('/')[-1]
+                self.assertTrue(ds.owner_file(token).is_file())
+                live.close.assert_not_called()
+                return SimpleNamespace(returncode=0)
+            with patch.object(hub,'Online',side_effect=[screen,returned]), \
+                    patch.object(hub,'stored_profile',return_value={'adapter':game.adapter,'split':'auto'}), \
+                    patch.object(hub.subprocess,'run',side_effect=start):
+                self.assertEqual(hub.launch(base,rom),0)
+            self.assertIs(returned.dedicated,panel)
+            live.close.assert_called_once()
+            self.assertIsNone(panel.service)
+
+
+if __name__ == '__main__':
+    unittest.main()

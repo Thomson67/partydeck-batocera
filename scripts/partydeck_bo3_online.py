@@ -85,6 +85,8 @@ def friend_code(value):
 
 
 def selection(action, endpoint):
+    if action == 'owner' and re.fullmatch(r'270(?:1[7-9]|2[0-6])-[a-f0-9]{32}', endpoint):
+        return action, endpoint
     if action in ('connect', 'locked'):
         return action, address(endpoint)
     if action == 'friend' and re.fullmatch('pd:[a-f0-9]{32}', endpoint):
@@ -167,12 +169,22 @@ def guest_labels():
 
 def ui_script(template, intent, voice='game', *, friend=None, public_party=None):
     action, endpoint = selection(*intent)
+    owner_key = ''
+    if action == 'owner':
+        from partydeck_bo3_dedicated import password
+        token, sep, word = GUEST_FILE.read_bytes()[:128].decode('ascii').partition('\n')
+        if not sep or token != endpoint:
+            raise ValueError(tr('BO3 · Sélection Online invalide.'))
+        owner_key = password(word)
+        endpoint = '127.0.0.1:' + endpoint.split('-')[0]
     if action.startswith('host-'):
         endpoint = ''
     elif action == 'friend':
         endpoint = friend_code(friend)
     # Only canonical numeric endpoints or decimal friend codes. No display names.
     header = f'local action, endpoint, launch = "{action}", "{endpoint}", "{secrets.token_hex(12)}"\n'
+    if action == 'owner':
+        header += 'local ownerKey = "' + ''.join('\\%03d' % b for b in owner_key.encode('ascii')) + '"\n'
     if action == 'friend':
         # BOIII's Social > Join uses hexadecimal text. Convert in Python,
         # where the 64-bit identifier never passes through a Lua number.
@@ -432,6 +444,9 @@ def public_route(code):
 def prepare_guest(cleanup, digest):
     """Resolve the selected party in the launcher before entering the Wine environment."""
     intent = request(digest)
+    if intent and intent[0] == 'owner':
+        from partydeck_bo3_dedicated import owner_file
+        return owner_file(intent[1])
     if not intent or intent[0] != 'friend':
         return None
     key = intent[1]

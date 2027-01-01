@@ -49,6 +49,12 @@ local function join(controller)
     local function connect()
         Engine.Exec(controller, "connect " .. endpoint)
     end
+    if action == "owner" then
+        if not ownerKey or not Engine.SetDvar then return end
+        Engine.SetDvar("password", ownerKey)
+        Engine.SetDvar("live_steam_server_password", ownerKey)
+        ownerKey = nil
+    end
     if action ~= "locked" then connect(); return end
     if not ShowKeyboard or not Enum.KeyboardType or not Engine.SetDvar then return end
     local menu = root.Lobby or root
@@ -412,7 +418,7 @@ local function tick()
     if ready == 2 then pcall(applyVoice, controller) end
     if guest then joinParty(controller); return end
     if hostMode then startingHost = true else finish() end
-    if action == "connect" or action == "locked" then
+    if action == "connect" or action == "locked" or action == "owner" then
         join(controller)
     elseif action == "quick" then
         Engine.Exec(controller, "quickmatch any 0")

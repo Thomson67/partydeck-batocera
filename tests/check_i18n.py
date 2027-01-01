@@ -26,7 +26,14 @@ import partydeck_voice_panel as voice_panel
 
 assert set(PROFILES) == {game.adapter for game in COMMON} | {'standard'}
 assert {'fh2', 'black-ops-3'} <= ONLINE_GUIDES.keys()
-assert len(ONLINE_GUIDES['black-ops-3']) == 3
+assert len(ONLINE_GUIDES['black-ops-3']) == 4
+from partydeck_bo3_host import rule_label
+for language, title, mode in [('fr','Serveur dédié Ezz','Mêlée générale'), ('en','Ezz dedicated server','Free-for-all')]:
+    lang.set_language(language)
+    assert lang.tr('Serveur dédié Ezz') == title and rule_label('dm') == mode
+    assert lang.tr('Redirection UPnP temporaire') == (
+        'Redirection UPnP temporaire' if language == 'fr' else 'Temporary UPnP forwarding')
+lang.set_language('fr')
 for adapter, guide in PROFILES.items():
     data = {'adapter': adapter}
     dummy = SimpleNamespace(model=SimpleNamespace(data=data))

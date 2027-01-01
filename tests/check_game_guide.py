@@ -84,15 +84,16 @@ with tempfile.TemporaryDirectory() as directory:
             if adapter in ('fh2', 'black-ops-3'):
                 for mode in ('keyboard', 'ps', 'xbox'):
                     guide = MeasuredGuide(pg, dict(data, play_mode='online'), tab_title)
-                    assert len(guide.online_pages) == 3 and not guide.has_lan_page
-                    for index, action in enumerate(('right', 'next', 'ok')):
+                    pages = 4 if adapter == 'black-ops-3' else 3
+                    assert len(guide.online_pages) == pages and not guide.has_lan_page
+                    for index, action in enumerate(('right', 'next', 'ok', 'right')[:pages]):
                         assert guide.online_page == index
                         guide.labels = []
                         guide.render(control_label('back', mode), control_label('ok', mode), art, None)
                         guide.navigate(action)
                     assert guide.online_page == 0
                     guide.navigate('left')
-                    assert guide.online_page == 2
+                    assert guide.online_page == pages-1
             for role, count in (('host', 'auto'), ('guest', '2')):
                 lan = dict(data, play_mode='lan', lan_role=role, lan_players=count)
                 guide = MeasuredGuide(pg, lan, tab_title)

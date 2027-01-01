@@ -8,6 +8,7 @@ local function mount(action, id, voice, route, mode)
     local dest = action == "friend" and "18446744073709486079" or "93.184.216.34:27017"
     local header = string.format('local action, endpoint, launch = %q, %q, %q\n', action, dest, id)
     local social = 'local socialId = "FFFFFFFFFFFEFFFF"\n'
+    if action == "owner" then social = 'local ownerKey = "Ab12"\nendpoint = "127.0.0.1:27018"\n' end
     if route then
         social = social .. string.format("local publicParty = %q\nlocal publicMode = %q\n",
             route, mode or "other")
@@ -459,3 +460,10 @@ for mode, target in pairs({cp="campaign",zm="zombies",mp="multiplayer"}) do
     assert(timer.closed and #commands==count+1)
 end
 print("BOIII Online · Campaign, Zombies, Multiplayer, stable lobby and cancelled mode changes OK")
+nav, network, player, current, busy = 4, 5, 2, "core_frontend", false
+local beforeOwner = #commands
+start("owner", "self-hosted")
+step(12)
+assert(#commands == beforeOwner + 1 and commands[#commands] == "connect 127.0.0.1:27018")
+assert(dvars.password == "Ab12" and dvars.live_steam_server_password == "Ab12")
+print("BOIII dedicated · automatic local join OK")

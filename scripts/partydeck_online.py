@@ -4,6 +4,7 @@ import json
 import math
 import os
 from pathlib import Path
+import subprocess
 import time
 
 import partydeck_bo3 as bo3
@@ -199,8 +200,39 @@ def remember_host(base, invitation):
 
 def launch(base, rom=None):
     app = Online(base, rom=rom)
-    if not app.run():
+    try:
+        while app.run():
+            panel = app.dedicated
+            if not panel or not panel.service or not app.invitation or app.invitation.activity != 'owner':
+                return launch_selection(base, app)
+            # Keep ownership of the server across the game, including a return to the panel.
+            from partydeck_bo3_dedicated import owner_ticket
+            game = panel.game
+            digest = profile_path(base, game.rom).stem
+            profile = stored_profile(base, game.rom)
+            if not is_rom(game.rom) or profile.get('adapter') != bo3.ADAPTER:
+                raise ValueError(tr('Jeu introuvable'))
+            with owner_ticket(panel.cfg) as ticket:
+                env = dict(os.environ, PARTYDECK_STARTUP_CHECKED='1')
+                env.pop(fh2.HOST_REQUEST, None)
+                env.pop(fh2.JOIN_REQUEST, None)
+                env[ezz.REQUEST] = '/'.join((digest, 'owner', ticket))
+                result = subprocess.run([str(base/'windows-party'), 'party', str(game.rom), '1',
+                                         profile['split'], 'auto'], env=env)
+            app = Online(base, rom=game.rom)
+            app.open_host()
+            app.selection = (app.filter-1, '@dedicated')
+            panel.game = app.selected_source()
+            app.dedicated = panel
+            if result.returncode:
+                panel.message = tr('Le jeu a quitté. Vérifiez le serveur avant de réessayer.')
         return 0
+    finally:
+        if app.dedicated:
+            app.dedicated.close()
+
+
+def launch_selection(base, app):
     launcher = str(base / 'windows-party')
     if app.configure_game:
         os.execv(launcher, [launcher, 'configurer'])
@@ -267,6 +299,7 @@ class Online(App):
         self.bo_menu = False
         self.bo_public = False
         self.bo_room = {'room_name': ''}
+        self.dedicated = None
         self.filters = {}
         self.filter_draft = None
         self.filter_row = 0
@@ -286,6 +319,8 @@ class Online(App):
     def open_guide(self):
         game = self.host.game if self.host else self.selected_source()
         self.guide = GameGuide(self.pg, {'adapter': game.adapter, 'play_mode': 'online'}, tab_title)
+        if self.dedicated:
+            self.guide.online_page = len(self.guide.online_pages)-1
         if self.host:
             self.guide.online_page = 2 if self.host.rule_row is not None else 1
 
@@ -315,7 +350,8 @@ class Online(App):
 
     def items(self, filters=None):
         if self.bo_menu:
-            keys = ('visibility', 'name', *ezz.HOST_MODES) if self.bo_public else ('visibility', *ezz.NATIVE)
+            keys = (('visibility', 'name', *ezz.HOST_MODES) if self.bo_public
+                    else ('visibility', 'dedicated', *ezz.NATIVE))
             return [(self.filter-1, '@'+key) for key in keys]
         if filters is None:
             filters = self.filters
@@ -341,8 +377,13 @@ class Online(App):
         if self.selection not in rows:
             self.selection = rows[0] if rows else None
 
+    def join_owner(self, game):
+        self.invitation = Invitation(game, 'owner')
+        self.launch_pending = True
+        self.storage_job('launch')
+
     def poll_rooms(self):
-        changed = False
+        changed = self.dedicated.poll(self) if self.dedicated else False
         # A tap refreshes. Holding the same button opens local filters without a network request.
         if self.search_pressed is not None:
             held = 'search' in self.pads.previous
@@ -526,6 +567,12 @@ class Online(App):
                 self.toast(tr('Lancement annulé.'))
             return
         self.notice_until = 0
+        if self.dedicated:
+            if action == 'online_guide':
+                self.open_guide()
+                return
+            self.dedicated.action(self, action)
+            return
         if self.filter_draft is not None:
             self.filter_action(action)
             return
@@ -622,6 +669,10 @@ class Online(App):
                     self.open_host()
                     return
                 if self.bo_menu:
+                    if address == '@dedicated':
+                        from partydeck_bo3_host import Panel
+                        self.dedicated = Panel(game)
+                        return
                     if address == '@visibility':
                         self.bo_public = not self.bo_public
                         return
@@ -782,7 +833,9 @@ class Online(App):
         self.text(control_label('online_guide', self.input_mode), 975, 142, 18, MINT, 47)
         self.text(tr('Guide'), 1029, 140, 19, WHITE, 101)
         self.hint('tabs', tr('Onglets'), 1166, 138, 200)
-        if self.filter_draft is not None:
+        if self.dedicated:
+            self.dedicated.draw(self)
+        elif self.filter_draft is not None:
             self.draw_filters()
         elif self.host:
             self.draw_host()
@@ -806,6 +859,8 @@ class Online(App):
             detail = ''
             if self.host:
                 detail = self.host.rules['room_name'] or game.title
+            elif self.dedicated:
+                detail = self.dedicated.cfg.title
             elif self.invitation:
                 address = self.invitation.server
                 detail = address if self.invitation.publish else (room_title(address, self.invitation.game.rooms.stats.get(address))
@@ -1078,6 +1133,8 @@ class Online(App):
         self.text(game.title,942,443,27,WHITE,422)
 
     def bo_label(self, key):
+        if key == 'dedicated':
+            return tr('Serveur dédié Ezz')
         if key == 'visibility':
             return tr('Visibilité')+' · '+(tr('Public') if self.bo_public else tr('Non répertorié'))
         if key == 'name':
@@ -1087,6 +1144,7 @@ class Online(App):
     @staticmethod
     def native_help(key):
         return {'options': tr('Publier un salon PartyDeck ou jouer sur invitation dans BOIII.'),
+                'dedicated': tr('Héberger un serveur Multijoueur ou Zombies sur ce Batocera.'),
                 'visibility': tr('Public partage votre code ami BOIII avec les invités.'),
                 'name': tr('Choisissez le nom affiché dans PartyDeck.'),
                 'menu': tr('Invitations, mods, Dead Ops Arcade II, Nightmares et Freerun.'),
@@ -1101,7 +1159,10 @@ class Online(App):
             key = address[1:]
             title = self.bo_label(key)
             lines = (tr('Un joueur par PC'), tr('Invitations et réglages dans BOIII.'))
-            if key == 'visibility' or (self.bo_menu and self.bo_public):
+            if key == 'dedicated':
+                lines = (tr('Serveur Steam facultatif · 3,7 Go'), tr('Cartes, bots et mot de passe'),
+                         tr('Annonce publique au choix.'))
+            elif key == 'visibility' or (self.bo_menu and self.bo_public):
                 lines = (tr('Public · Accès sans mot de passe'),
                          tr('Chaque invité peut conserver'),
                          tr('votre code ami BOIII permanent.'),

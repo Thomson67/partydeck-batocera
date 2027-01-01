@@ -369,8 +369,8 @@ def launcher(base):
         app.action('save')
         assert profiles.online_name(base) == ''
         app.action('online_guide')
-        assert not app.guide.has_lan_page and len(app.guide.online_pages) == 3
-        for _ in range(3):
+        assert not app.guide.has_lan_page and len(app.guide.online_pages) == 4
+        for _ in range(4):
             app.draw()
             app.action('right')
         app.action('back')
@@ -407,6 +407,32 @@ def launcher(base):
         app.action('back')
         app.action('guide')
         assert not app.bo_public
+        app.action('down')
+        assert app.selection == (0, '@dedicated')
+        app.action('ok')
+        app.draw()
+        server = app.dedicated
+        assert not server.cfg.public and server.cfg.join
+        app.action('down')
+        app.action('ok')
+        app.keyboard['value'] = 'Test 67'
+        app.action('launch')
+        assert server.cfg.title == 'Test 67'
+        app.action('down')
+        app.action('ok')
+        assert app.keyboard['masked']
+        app.keyboard['value'] = 'Ab23'
+        app.action('launch')
+        app.action('down')
+        app.action('right')
+        app.draw()
+        assert server.cfg.public and server.cfg.key == 'Ab23'
+        server.remember()
+        assert 'Ab23' not in server.path.read_text()
+        app.action('back')
+        app.action('ok')
+        assert app.dedicated.cfg.title == 'Test 67' and not app.dedicated.cfg.public and not app.dedicated.cfg.key
+        app.action('back')
         app.action('down')
         for key in ezz.NATIVE:
             app.draw()
