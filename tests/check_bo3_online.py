@@ -680,15 +680,75 @@ def browser_masters(base):
         mounted.assert_called_once_with(player, path)
         assert output.getvalue() == b'93.184.216.34:20810\n'
         assert path.read_bytes() == original
+        local = BytesIO()
+        with patch.dict(os.environ, PARTYDECK_BO3_DIRECTORY_PORT='40231'), \
+                patch.object(umu, 'private_game_file', return_value=nullcontext(local)):
+            assert bo3.online_masters(player, game) == path
+            assert local.getvalue() == b'93.184.216.34:20810\n127.0.0.1:40231\n'
+            assert path.read_bytes() == original
+            assert ezz.session_masters('custom:20810', local_port='40231') is None
+            for invalid in ('0', '65536', '53', '40231\nother', 'localhost:40231'):
+                assert ezz.session_masters(original.decode(), local_port=invalid) == output.getvalue()
         lookup.side_effect = ['93.184.216.34', OSError()]
         assert ezz.session_masters(original.decode()) == b'93.184.216.34:20810\nm.ezz.lol:20810\n'
         wait = threading.Event()
         lookup.side_effect = lambda _: (wait.wait(2), '93.184.216.34')[1]
         try:
             assert ezz.session_masters(original.decode(), timeout=.02) is None
+            assert ezz.session_masters(original.decode(), timeout=.02, local_port='40231') == (
+                original.replace(b'\r', b'') + b'127.0.0.1:40231\n')
         finally:
             wait.set()
     print('BO3 · temporary Ezz master addresses, custom lists, invalid responses and DNS timeout OK')
+
+
+def browser_directory():
+    # Real loopback datagrams, synthetic masters only. Ezz 3.1 reads the first
+    # response per directory, so preserve all distinct entries in one packet.
+    prefix = ezz.PREFIX + b'getserversResponse \\'
+    end = b'EOT\0\0\0'
+    assert ezz._browser_response([]) == prefix + end
+    assert ezz._browser_response([ADDR, '127.0.0.1:27018', 'bad']) == prefix + SERVER + end
+    assert ezz.listings(ezz._browser_response([ADDR, OTHER])) == [ADDR, OTHER]
+    pages = [f'93.184.216.34:{n}' for n in range(27000, 27600)]
+    assert ezz.listings(ezz._browser_response(pages)) == pages[:ezz.MAX_LISTINGS]
+    with patch.object(socket, 'socket', side_effect=OSError()), ExitStack() as stack:
+        assert ezz.start_browser_directory(stack) is None
+    with patch.object(ezz, 'directory', return_value=(True, pages[:135])) as listing, \
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as game, \
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as unrelated:
+        for port in (27019, 27017, *range(27020, 27029)):
+            try:
+                game.bind(('127.0.0.1', port))
+                break
+            except OSError:
+                continue
+        else:
+            raise AssertionError('No free local test client port')
+        game.settimeout(2)
+        with ExitStack() as stack:
+            port = ezz.start_browser_directory(stack)
+            assert port
+            peer = ('127.0.0.1', port)
+            unrelated.bind(('127.0.0.1', 0))
+            unrelated.sendto(ezz.LIST, peer)
+            for packet in (b'', ezz.PREFIX + b'getInfo', ezz.LIST + b'not-a-list', b'x' * 1024):
+                game.sendto(packet, peer)
+            game.settimeout(.12)
+            check.assertRaises(socket.timeout, game.recvfrom, 4096)
+            listing.assert_not_called()
+            game.settimeout(2)
+            for _ in range(3):
+                game.sendto(ezz.LIST, peer)
+                packet, source = game.recvfrom(4096)
+                assert source == peer and ezz.listings(packet) == pages[:135]
+            assert listing.call_count == 1
+            stopped = listing.call_args.args[0]
+            assert not stopped.is_set()
+        assert stopped.is_set()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as freed:
+            freed.bind(peer)
+    print('BO3 · loopback listing, native wire format, ignored messages, refresh burst and teardown OK')
 
 
 def private_session(base):
@@ -759,6 +819,7 @@ def private_session(base):
 
 if __name__ == '__main__':
     protocol()
+    browser_directory()
     internet_route()
     groups()
     with tempfile.TemporaryDirectory() as work:

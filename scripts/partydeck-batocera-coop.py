@@ -1381,7 +1381,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  track_runner=False, casc_blocks=None, dst=False, split=None, story_coop=None, bo2_settings=None,
                  d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, nfsu2_ports=None,
                  screen_count=None, audio_state=None,
-                 virtual_input=False, join_terminal=None, mw_mode=None, fh2_runner=None, bo3_guest=None):
+                 virtual_input=False, join_terminal=None, mw_mode=None, fh2_runner=None, bo3_guest=None,
+                 bo3_directory_port=None):
     screen_count = player_count if screen_count is None else screen_count
     # Orientation describes the tiles on this monitor, not the other PC.
     if screen_count == 1:
@@ -1606,6 +1607,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop('PARTYDECK_TWO_PC', None)
     environment.pop(bo3.JOIN_ENV, None)
     environment.pop(bo3.PAIR_ENV, None)
+    environment.pop('PARTYDECK_BO3_DIRECTORY_PORT', None)
+    if bo3_directory_port is not None and adapter == bo3.ADAPTER and profile.get('play_mode') == 'online':
+        environment['PARTYDECK_BO3_DIRECTORY_PORT'] = str(bo3_directory_port)
     if link:
         environment['PARTYDECK_TWO_PC'] = '1'
         if adapter == bo3.ADAPTER:
@@ -2718,9 +2722,11 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                                  p0=player.name.upper(), p1=previous.name.upper()), flush=True)
                         break
                     time.sleep(min(.25, remaining))
+            bo3_directory_port = None
             if adapter == bo3.ADAPTER and profile.get('play_mode') == 'online':
-                from partydeck_bo3_online import advertise
+                from partydeck_bo3_online import advertise, start_browser_directory
                 advertise(cleanup, profile_path(base, original).stem)
+                bo3_directory_port = start_browser_directory(cleanup)
             state = player/f'session-{uuid.uuid4().hex}.json'
             launch = partial(start_player, app, player, original, target, devices, rectangle,
                              window_classes[index - 1],
@@ -2728,6 +2734,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                              saves=saves, exit_state=state, join_terminal=join_terminals.get(player),
                              network=network, network_index=0 if shared_lan else index - 1 + (link.offset if link else 0),
                              fh2_runner=fh2_runner, bo3_guest=bo3_guest, session_token=session_token,
+                             bo3_directory_port=bo3_directory_port,
                              player_count=1 if adapter == bo3.ADAPTER else total,
                              l4d2_launch=l4d2_launch, celestenet=celestenet, mw_mode=mw_mode,
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,

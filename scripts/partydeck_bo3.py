@@ -750,7 +750,8 @@ def online_masters(player, game):
         target = local_path(game, 'boiii_players/user/master_servers.txt')
         if not target.is_file() or target.stat().st_size > 512:
             return None
-        data = session_masters(target.read_text(encoding='utf-8-sig'))
+        data = session_masters(target.read_text(encoding='utf-8-sig'),
+                               local_port=os.environ.get('PARTYDECK_BO3_DIRECTORY_PORT', ''))
         if data:
             with private_game_file(player, target) as output:
                 output.write(data)

@@ -298,7 +298,7 @@ def status(packet, challenge, ms):
                   humans, int(raw[b'bots']), int(limit), ms, raw.get(b'dedicated') == b'1')
 
 
-def session_masters(saved, timeout=1.0):
+def session_masters(saved, timeout=1.0, *, local_port=''):
     """BOIII resolves the master list only once. Give Wine a per-launch
     numeric view of the stock list, without delaying startup on slow DNS."""
     hosts = saved.splitlines()
@@ -320,13 +320,17 @@ def session_masters(saved, timeout=1.0):
     try:
         result = answers.get(timeout=timeout)
     except queue.Empty:
-        return None
+        result = hosts
+    # Keep both direct routes: BOIII also uses them for social features.
+    # The optional third entry only exists inside the private Wine view.
+    if re.fullmatch('[1-9][0-9]{3,4}', local_port) and 1024 <= int(local_port) <= 65535:
+        result = [*result, '127.0.0.1:' + local_port]
     if result == hosts:
         return None
     return ''.join(endpoint + '\n' for endpoint in dict.fromkeys(result)).encode('ascii')
 
 
-def directory(closed):
+def directory(closed, *, timeout=2.0):
     """Read the fixed game masters, including multipart replies. No background polling."""
     found, active, sockets = {}, False, []
     try:
@@ -342,7 +346,7 @@ def directory(closed):
                 sock.send(LIST)
             except (OSError, ValueError):
                 continue
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + timeout
         while sockets and not closed.is_set() and time.monotonic() < deadline:
             for sock in select.select(sockets, [], [], .08)[0]:
                 try:
@@ -362,6 +366,75 @@ def directory(closed):
     finally:
         for sock in sockets:
             sock.close()
+
+
+def _browser_response(servers):
+    """BOIII v3.1 accepts a single getServersResponse per master and refresh."""
+    data = bytearray(PREFIX + b'getserversResponse \\')
+    for entry in servers[:MAX_LISTINGS]:
+        try:
+            host, port = address(entry).split(':')
+        except ValueError:
+            continue
+        data.extend(struct.pack('!4sH', IPv4Address(host).packed, int(port)))
+        data.extend(b'\\')
+    return bytes(data) + b'EOT\0\0\0'
+
+
+def _browser_loop(sock, closed):
+    # Only the fixed public listing request from a local BOIII client. Never
+    # relay other Ezz messages, incoming payloads or client-supplied targets.
+    expires, reply = 0, _browser_response([])
+    while not closed.is_set():
+        try:
+            packet, peer = sock.recvfrom(len(LIST) + 1)
+        except socket.timeout:
+            continue
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) == 10040:  # unrelated, longer datagram
+                continue
+            break
+        if packet != LIST or peer[0] != '127.0.0.1' or not 27017 <= peer[1] <= 27028:
+            continue
+        if time.monotonic() >= expires:
+            # BOIII waits two seconds. Use a fresh source port independent of
+            # the game, and coalesce repeated refreshes without background polls.
+            started = time.monotonic()
+            _, servers = directory(closed, timeout=1.1)
+            reply = _browser_response(servers)
+            expires = time.monotonic() + (3 if servers else 1)
+            if time.monotonic() - started >= 1.9:
+                continue
+        if not closed.is_set():
+            try:
+                sock.sendto(reply, peer)
+            except OSError:
+                pass
+
+
+def start_browser_directory(cleanup):
+    """Extra, session-scoped listing source for the in-game Internet browser."""
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    except OSError:
+        return None
+    closed = threading.Event()
+    thread = threading.Thread(target=_browser_loop, args=(sock, closed), daemon=True)
+    try:
+        sock.bind(('127.0.0.1', 0))
+        sock.settimeout(.2)
+        port = sock.getsockname()[1]
+        thread.start()
+    except (OSError, RuntimeError):
+        sock.close()
+        return None
+
+    def stop():
+        closed.set()
+        sock.close()
+        thread.join(timeout=.5)
+    cleanup.callback(stop)
+    return port
 
 
 def browse(pending, closed):
