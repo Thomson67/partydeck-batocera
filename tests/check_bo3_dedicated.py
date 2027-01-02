@@ -137,6 +137,22 @@ class SteamInstall(unittest.TestCase):
 
 
 class Dedicated(unittest.TestCase):
+    def test_zombies_command(self):
+        wine = Path('wine')
+        original = [wine, './boiii.exe', '-dedicated', '-noupdate', '-no-mod-update',
+                    '-nosnd', '-headless', '-quiet-crash']
+        for public in (False, True):
+            for port in ds.PORTS:
+                options = ['+set', 'net_port', str(port), '+set', 'sv_lanOnly', '1',
+                           '+exec', 'partydeck.cfg']
+                mp = ds.Settings(port=port, public=public, key='Test-67')
+                self.assertEqual(ds.server_command(wine, mp), original + options)
+                zm = ds.Settings(mode='zm', rule='zclassic', players=4, port=port,
+                                 public=public, maps=('zm_castle', 'zm_temple'), key='Test-67')
+                self.assertEqual(ds.server_command(wine, zm), original + ['-mitigatepacketspam'] + options)
+                self.assertIn('map zm_castle map zm_temple', zm.config())
+                self.assertNotIn('mitigatepacketspam', zm.config())
+
     def test_native_worker(self):
         # A stock Batocera image may lack the util-linux unshare executable.
         cfg = ds.Settings(key='Test-67', public=True)

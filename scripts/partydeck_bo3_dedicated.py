@@ -603,6 +603,17 @@ class PortLease:
             pass
 
 
+def server_command(wine, cfg):
+    args = [wine, './boiii.exe', '-dedicated', '-noupdate', '-no-mod-update', '-nosnd',
+            '-headless', '-quiet-crash']
+    if cfg.mode == 'zm':
+        # BOIII can coalesce repeated HUD notifications while a client loads.
+        # Keep the native command stream unchanged for Multiplayer.
+        args.append('-mitigatepacketspam')
+    return args + ['+set', 'net_port', str(cfg.port), '+set', 'sv_lanOnly', '1',
+                   '+exec', 'partydeck.cfg']
+
+
 def worker(folder, rom, cfg, setup=False):
     import fcntl
     import select
@@ -662,9 +673,7 @@ def worker(folder, rom, cfg, setup=False):
         cleanup.enter_context(server_data(prefix, wine, data))
         view = game_view(work, folder/'UnrankedServer', game, data, cfg, client)
         report('boot')
-        args = [wine, './boiii.exe', '-dedicated', '-noupdate', '-no-mod-update', '-nosnd',
-                '-headless', '-quiet-crash', '+set', 'net_port', str(cfg.port),
-                '+set', 'sv_lanOnly', '1', '+exec', 'partydeck.cfg']
+        args = server_command(wine, cfg)
         proc = subprocess.Popen(args, cwd=view, **quiet)
         def stop():
             if proc.poll() is None:
